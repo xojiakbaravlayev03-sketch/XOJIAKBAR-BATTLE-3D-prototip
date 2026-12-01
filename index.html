@@ -1,1 +1,504 @@
-.
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>XOJIAKBAR BATTLE</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#101714;color:white;font-family:Arial,sans-serif}
+canvas{display:block}
+#menu{
+position:fixed;inset:0;z-index:10;
+background:linear-gradient(90deg,rgba(0,0,0,.85),rgba(0,0,0,.15)),
+url('https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1600&q=90') center/cover;
+display:flex;flex-direction:column;justify-content:center;padding:35px
+}
+.logo{font-size:30px;font-weight:900;letter-spacing:4px;color:#e8c16b}
+.logo span{color:white}
+.subtitle{letter-spacing:5px;color:#b4b4b4;font-size:11px;margin-top:8px}
+.panel{margin-top:45px}
+.panel h1{font-size:42px;line-height:1.1;text-shadow:0 3px 20px #000}
+.panel p{color:#c6c6c6;margin:12px 0 25px;font-size:13px}
+button{border:none;cursor:pointer}
+#play{
+width:210px;height:58px;background:#d8a840;color:#161616;
+font-size:18px;font-weight:900;letter-spacing:3px;
+clip-path:polygon(0 0,100% 0,90% 100%,0 100%)
+}
+#play:active{transform:scale(.96)}
+.bottom{position:absolute;bottom:25px;font-size:10px;letter-spacing:2px;color:#aaa}
+#hud{display:none;position:fixed;inset:0;pointer-events:none}
+#top{position:absolute;top:20px;left:15px;right:15px;display:flex;justify-content:space-between}
+.hudbox{background:#101a1ccc;border:1px solid #ffffff20;padding:10px 14px;font-size:12px}
+#mission{position:absolute;top:90px;left:15px;background:#101a1ccc;padding:10px;font-size:12px}
+#message{position:absolute;top:35%;width:100%;text-align:center;font-size:22px;font-weight:bold;text-shadow:0 2px 5px black}
+#joy{
+pointer-events:auto;position:absolute;bottom:45px;left:35px;
+width:130px;height:130px;border-radius:50%;
+background:#ffffff18;border:2px solid #ffffff40;touch-action:none
+}
+#stick{position:absolute;width:54px;height:54px;border-radius:50%;background:#d8a840bb;border:2px solid #fff5;left:38px;top:38px}
+#jump{
+pointer-events:auto;position:absolute;bottom:60px;right:35px;
+width:72px;height:72px;border-radius:50%;background:#d8a840bb;
+font-weight:bold;color:white;border:2px solid #fff5
+}
+#hint{position:absolute;bottom:12px;right:20px;font-size:10px;color:#ddd}
+#end{display:none;position:fixed;inset:0;background:#000b;z-index:20;align-items:center;justify-content:center;text-align:center}
+#end h1{font-size:35px;color:#e8c16b}
+#end button{margin-top:20px;padding:14px 35px;background:#d8a840;font-weight:bold}
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <div class="logo">XOJIAKBAR <span>BATTLE</span></div>
+  <div class="subtitle">SURVIVAL IS YOUR MISSION</div>
+  <div class="panel">
+    <h1>ISLAND<br>SURVIVAL</h1>
+    <p>Orolni o'rgan. Kristallarni yig'.<br>Zona ichida qol va omon qol.</p>
+    <button id="play">START GAME</button>
+  </div>
+  <div class="bottom">MOBILE SURVIVAL EXPERIENCE · 3D</div>
+</div>
+
+<div id="hud">
+  <div id="top">
+    <div class="hudbox">🏝 ISLAND</div>
+    <div class="hudbox">💎 <span id="score">0</span></div>
+    <div class="hudbox">⏱ <span id="timer">0</span></div>
+  </div>
+  <div id="mission">MISSION: Kristallarni yig' <br>Zona ichida qol!</div>
+  <div id="message"></div>
+  <div id="joy"><div id="stick"></div></div>
+  <button id="jump">JUMP</button>
+  <div id="hint">Joystick: yurish · Ekran: kamera</div>
+</div>
+
+<div id="end">
+  <div>
+    <h1>ISLAND COMPLETE</h1>
+    <p id="finalscore"></p>
+    <button onclick="location.reload()">PLAY AGAIN</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+let scene,camera,renderer,player,clock;
+let bots=[],crystals=[],trees=[],keys={};
+let score=0,time=0,game=false;
+let yaw=0,pitch=.25;
+let joyX=0,joyY=0,jumping=false,velocityY=0;
+let zoneRadius=85;
+let playerSpeed=13;
+
+const scoreEl=document.getElementById('score');
+const timerEl=document.getElementById('timer');
+const msg=document.getElementById('message');
+
+init();
+
+function init(){
+ scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x91b5c6);
+ scene.fog=new THREE.Fog(0x91b5c6,90,230);
+
+ camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,500);
+ renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+ renderer.shadowMap.enabled=true;
+ renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ renderer.outputColorSpace=THREE.SRGBColorSpace;
+ document.body.appendChild(renderer.domElement);
+
+ clock=new THREE.Clock();
+
+ scene.add(new THREE.HemisphereLight(0xd8eeff,0x43502b,2));
+
+ let sun=new THREE.DirectionalLight(0xfff0d0,2.7);
+ sun.position.set(60,100,40);
+ sun.castShadow=true;
+ scene.add(sun);
+
+ createIsland();
+ createPlayer();
+ createBots();
+ createCrystals();
+ createZone();
+
+ window.addEventListener('resize',resize);
+ setupJoystick();
+ setupCameraTouch();
+
+ document.getElementById('play').onclick=()=>{
+   document.getElementById('menu').style.display='none';
+   document.getElementById('hud').style.display='block';
+   game=true;
+   clock.start();
+   animate();
+ };
+}
+
+function createIsland(){
+ const ground=new THREE.Mesh(
+  new THREE.PlaneGeometry(240,240,40,40),
+  new THREE.MeshStandardMaterial({color:0x567c45})
+ );
+ ground.rotation.x=-Math.PI/2;
+ ground.receiveShadow=true;
+ scene.add(ground);
+
+ // Island edge / ocean
+ const sea=new THREE.Mesh(
+  new THREE.PlaneGeometry(600,600),
+  new THREE.MeshStandardMaterial({color:0x327b9a})
+ );
+ sea.rotation.x=-Math.PI/2;
+ sea.position.y=-1;
+ scene.add(sea);
+
+ // Random hills
+ for(let i=0;i<22;i++){
+   let x=(Math.random()-.5)*180;
+   let z=(Math.random()-.5)*180;
+   let h=5+Math.random()*14;
+   let hill=new THREE.Mesh(
+    new THREE.ConeGeometry(15+Math.random()*15,h,8),
+    new THREE.MeshStandardMaterial({color:0x667a43})
+   );
+   hill.position.set(x,h/2-1,z);
+   hill.castShadow=true;
+   scene.add(hill);
+ }
+
+ // Buildings
+ for(let i=0;i<13;i++){
+   let x=(Math.random()-.5)*150;
+   let z=(Math.random()-.5)*150;
+   if(Math.abs(x)<18 && Math.abs(z)<18)continue;
+   let w=5+Math.random()*6;
+   let h=4+Math.random()*8;
+   let house=new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,w),
+    new THREE.MeshStandardMaterial({color:0x77736a})
+   );
+   house.position.set(x,h/2,z);
+   house.castShadow=true;
+   house.receiveShadow=true;
+   scene.add(house);
+
+   let roof=new THREE.Mesh(
+    new THREE.ConeGeometry(w*.85,3,4),
+    new THREE.MeshStandardMaterial({color:0x393b3b})
+   );
+   roof.position.set(x,h+1,z);
+   roof.rotation.y=Math.PI/4;
+   scene.add(roof);
+ }
+
+ // Trees
+ for(let i=0;i<95;i++){
+   let x=(Math.random()-.5)*210;
+   let z=(Math.random()-.5)*210;
+   if(Math.abs(x)<15 && Math.abs(z)<15)continue;
+   let trunk=new THREE.Mesh(
+    new THREE.CylinderGeometry(.3,.5,3,7),
+    new THREE.MeshStandardMaterial({color:0x63452b})
+   );
+   trunk.position.set(x,1.5,z);
+   trunk.castShadow=true;
+   scene.add(trunk);
+
+   let crown=new THREE.Mesh(
+    new THREE.ConeGeometry(2.8,7,8),
+    new THREE.MeshStandardMaterial({color:0x234d2c})
+   );
+   crown.position.set(x,5,z);
+   crown.castShadow=true;
+   scene.add(crown);
+ }
+}
+
+function createPlayer(){
+ player=new THREE.Group();
+
+ // Body
+ let body=new THREE.Mesh(
+  new THREE.BoxGeometry(1.1,1.5,.65),
+  new THREE.MeshStandardMaterial({color:0x354b43})
+ );
+ body.position.y=1.7;
+ body.castShadow=true;
+ player.add(body);
+
+ // Head
+ let head=new THREE.Mesh(
+  new THREE.SphereGeometry(.42,16,16),
+  new THREE.MeshStandardMaterial({color:0xd2a57e})
+ );
+ head.position.y=2.75;
+ player.add(head);
+
+ // Helmet
+ let helmet=new THREE.Mesh(
+  new THREE.SphereGeometry(.46,16,10,0,Math.PI*2,0,Math.PI*.55),
+  new THREE.MeshStandardMaterial({color:0x263b32})
+ );
+ helmet.position.y=2.92;
+ player.add(helmet);
+
+ // Legs
+ for(let s of [-1,1]){
+  let leg=new THREE.Mesh(
+   new THREE.BoxGeometry(.4,1,.4),
+   new THREE.MeshStandardMaterial({color:0x333d38})
+  );
+  leg.position.set(s*.3,.5,0);
+  player.add(leg);
+ }
+
+ player.position.set(0,0,0);
+ scene.add(player);
+}
+
+function createBots(){
+ for(let i=0;i<7;i++){
+  let bot=new THREE.Group();
+  let b=new THREE.Mesh(
+   new THREE.BoxGeometry(1,1.7,.7),
+   new THREE.MeshStandardMaterial({color:0x8b6749})
+  );
+  b.position.y=1.2;
+  bot.add(b);
+
+  let head=new THREE.Mesh(
+   new THREE.SphereGeometry(.35,12,12),
+   new THREE.MeshStandardMaterial({color:0xc69b74})
+  );
+  head.position.y=2.3;
+  bot.add(head);
+
+  bot.position.set((Math.random()-.5)*130,0,(Math.random()-.5)*130);
+  bot.userData.direction=Math.random()*Math.PI*2;
+  bot.userData.speed=2+Math.random()*2;
+  scene.add(bot);
+  bots.push(bot);
+ }
+}
+
+function createCrystals(){
+ for(let i=0;i<30;i++){
+  let crystal=new THREE.Mesh(
+   new THREE.OctahedronGeometry(1.1),
+   new THREE.MeshStandardMaterial({
+    color:0x46eaff,
+    emissive:0x0a9bbb,
+    emissiveIntensity:1.5,
+    metalness:.3,
+    roughness:.2
+   })
+  );
+  crystal.position.set((Math.random()-.5)*170,1.5,(Math.random()-.5)*170);
+  scene.add(crystal);
+  crystals.push(crystal);
+ }
+}
+
+function createZone(){
+ let ring=new THREE.Mesh(
+  new THREE.TorusGeometry(zoneRadius,.35,8,100),
+  new THREE.MeshBasicMaterial({color:0x52bfff})
+ );
+ ring.rotation.x=Math.PI/2;
+ ring.position.y=.3;
+ scene.add(ring);
+ scene.userData.zone=ring;
+}
+
+function setupJoystick(){
+ const joy=document.getElementById('joy');
+ const stick=document.getElementById('stick');
+ let active=false;
+
+ joy.addEventListener('pointerdown',e=>{
+  active=true;
+  joy.setPointerCapture(e.pointerId);
+  moveJoy(e);
+ });
+ joy.addEventListener('pointermove',e=>{
+  if(active)moveJoy(e);
+ });
+ joy.addEventListener('pointerup',()=>{
+  active=false;joyX=0;joyY=0;
+  stick.style.left='38px';stick.style.top='38px';
+ });
+
+ function moveJoy(e){
+  let rect=joy.getBoundingClientRect();
+  let x=e.clientX-rect.left-65;
+  let y=e.clientY-rect.top-65;
+  let d=Math.hypot(x,y);
+  if(d>40){x=x/d*40;y=y/d*40}
+  joyX=x/40;
+  joyY=y/40;
+  stick.style.left=(38+x)+'px';
+  stick.style.top=(38+y)+'px';
+ }
+}
+
+function setupCameraTouch(){
+ let lastX=null,lastY=null;
+ renderer.domElement.addEventListener('pointerdown',e=>{
+  if(e.clientX<180 && e.clientY>innerHeight-200)return;
+  lastX=e.clientX;lastY=e.clientY;
+ });
+ renderer.domElement.addEventListener('pointermove',e=>{
+  if(lastX===null)return;
+  yaw-=(e.clientX-lastX)*.006;
+  pitch+=(e.clientY-lastY)*.004;
+  pitch=Math.max(-.2,Math.min(.9,pitch));
+  lastX=e.clientX;lastY=e.clientY;
+ });
+ renderer.domElement.addEventListener('pointerup',()=>{lastX=null;lastY=null});
+ renderer.domElement.addEventListener('pointercancel',()=>{lastX=null;lastY=null});
+
+ document.getElementById('jump').onclick=()=>{
+  if(!jumping){jumping=true;velocityY=9}
+ };
+}
+
+function updatePlayer(dt){
+ let forward=joyY;
+ let side=joyX;
+
+ // Keyboard support
+ if(keys['w']||keys['ArrowUp'])forward=-1;
+ if(keys['s']||keys['ArrowDown'])forward=1;
+ if(keys['a']||keys['ArrowLeft'])side=-1;
+ if(keys['d']||keys['ArrowRight'])side=1;
+
+ let move=new THREE.Vector3(side,0,forward);
+ if(move.length()>1)move.normalize();
+
+ let dir=new THREE.Vector3(
+  move.x*Math.cos(yaw)+move.z*Math.sin(yaw),
+  0,
+  move.z*Math.cos(yaw)-move.x*Math.sin(yaw)
+ );
+
+ player.position.addScaledVector(dir,playerSpeed*dt);
+ player.position.x=Math.max(-110,Math.min(110,player.position.x));
+ player.position.z=Math.max(-110,Math.min(110,player.position.z));
+
+ if(dir.length()>.01){
+  player.rotation.y=Math.atan2(dir.x,dir.z);
+ }
+
+ // Jump
+ if(jumping){
+  player.position.y+=velocityY*dt;
+  velocityY-=22*dt;
+  if(player.position.y<=0){
+   player.position.y=0;
+   jumping=false;
+   velocityY=0;
+  }
+ }
+}
+
+function updateBots(dt){
+ bots.forEach(bot=>{
+  let dx=player.position.x-bot.position.x;
+  let dz=player.position.z-bot.position.z;
+  let dist=Math.sqrt(dx*dx+dz*dz);
+
+  if(dist>12){
+   bot.position.x+=(dx/(dist||1))*bot.userData.speed*dt;
+   bot.position.z+=(dz/(dist||1))*bot.userData.speed*dt;
+  }else{
+   bot.userData.direction+=dt*1.2;
+   bot.position.x+=Math.cos(bot.userData.direction)*dt;
+   bot.position.z+=Math.sin(bot.userData.direction)*dt;
+  }
+  bot.rotation.y=Math.atan2(dx,dz);
+ });
+}
+
+function updateCrystals(dt){
+ crystals.forEach((c,i)=>{
+  if(!c.visible)return;
+  c.rotation.y+=dt*1.7;
+  c.position.y=1.4+Math.sin(time*2+i)*.3;
+
+  if(c.position.distanceTo(player.position)<3){
+   c.visible=false;
+   score++;
+   scoreEl.textContent=score;
+   msg.textContent='💎 KRISTALL TOPILDI!';
+   setTimeout(()=>msg.textContent='',900);
+  }
+ });
+}
+
+function updateZone(dt){
+ zoneRadius=Math.max(15,85-time*.28);
+ scene.userData.zone.scale.set(zoneRadius/85,1,zoneRadius/85);
+ let dist=Math.sqrt(player.position.x**2+player.position.z**2);
+ if(dist>zoneRadius){
+  msg.textContent='⚠ ZONADAN TASHQARIDA!';
+ }else if(msg.text.includes('ZONADAN')){
+  msg.textContent='';
+ }
+}
+
+function animate(){
+ if(!game)return;
+ requestAnimationFrame(animate);
+ let dt=Math.min(clock.getDelta(),.05);
+ time+=dt;
+ timerEl.textContent=Math.floor(time);
+
+ updatePlayer(dt);
+ updateBots(dt);
+ updateCrystals(dt);
+ updateZone(dt);
+
+ // Third-person camera
+ let target=new THREE.Vector3(
+  player.position.x,
+  player.position.y+2.1,
+  player.position.z
+ );
+ let distance=8;
+ camera.position.set(
+  target.x-Math.sin(yaw)*distance,
+  target.y+3+pitch*5,
+  target.z-Math.cos(yaw)*distance
+ );
+ camera.lookAt(target);
+
+ renderer.render(scene,camera);
+
+ if(time>=180){
+  game=false;
+  document.getElementById('end').style.display='flex';
+  document.getElementById('finalscore').textContent='Yig‘ilgan kristallar: '+score;
+ }
+}
+
+function resize(){
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+}
+
+window.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+</script>
+</body>
+</html>
